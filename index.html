@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Catat Keluarga</title>
+  <meta name="description" content="Catat pengeluaran keluarga dalam sekejap, lihat ringkasan bulanan.">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f172a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Catat">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Catat Keluarga</h1>
+  </header>
+
+  <div id="banner-update" class="banner-update" hidden>
+    <span>Versi baru tersedia.</span>
+    <button id="btn-muat-ulang" type="button">Muat ulang</button>
+  </div>
+
+  <main id="konten">
+    <section class="tab" id="tab-catat" hidden></section>
+
+    <section class="tab" id="tab-ringkasan" hidden></section>
+
+    <section class="tab" id="tab-riwayat" hidden></section>
+
+    <section class="tab" id="tab-pengaturan" hidden>
+      <div class="install-area">
+        <button id="btn-install" type="button" hidden>Install aplikasi</button>
+        <p id="petunjuk-ios" class="petunjuk-ios" hidden>
+          Di iPhone/iPad: tekan tombol <strong>Bagikan</strong> di Safari, lalu pilih
+          <strong>Tambah ke Layar Utama</strong>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav-bawah" aria-label="Navigasi utama">
+    <button type="button" class="nav-tombol" data-tab="catat" aria-controls="tab-catat">
+      <span class="nav-ikon" aria-hidden="true">📝</span>
+      <span class="nav-nama">Catat</span>
+    </button>
+    <button type="button" class="nav-tombol" data-tab="ringkasan" aria-controls="tab-ringkasan">
+      <span class="nav-ikon" aria-hidden="true">📊</span>
+      <span class="nav-nama">Ringkasan</span>
+    </button>
+    <button type="button" class="nav-tombol" data-tab="riwayat" aria-controls="tab-riwayat">
+      <span class="nav-ikon" aria-hidden="true">🧾</span>
+      <span class="nav-nama">Riwayat</span>
+    </button>
+    <button type="button" class="nav-tombol" data-tab="pengaturan" aria-controls="tab-pengaturan">
+      <span class="nav-ikon" aria-hidden="true">⚙️</span>
+      <span class="nav-nama">Pengaturan</span>
+    </button>
+  </nav>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buat Ikon - Catat Keluarga</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc;
+      color: #1e293b;
+      margin: 0;
+      padding: 24px;
+      text-align: center;
+    }
+    canvas { border-radius: 24px; margin: 8px; }
+    button {
+      background: #0f766e; color: #fff; border: none; border-radius: 12px;
+      padding: 12px 20px; font-size: 15px; margin: 6px; cursor: pointer;
+    }
+    p.petunjuk { max-width: 480px; margin: 8px auto 24px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <h1>Buat Ikon Catat Keluarga</h1>
+  <p class="petunjuk">
+    Buka halaman ini di browser, lalu klik tiga tombol di bawah untuk mengunduh
+    <strong>icon-192.png</strong>, <strong>icon-512.png</strong>, dan
+    <strong>icon-maskable-512.png</strong>.
+    Simpan ketiganya ke folder <code>icons/</code>.
+    Ikon maskable menggambar konten di area aman 80% di tengah.
+  </p>
+  <canvas id="kanvas" width="512" height="512"></canvas>
+  <div>
+    <button id="unduh-192">Unduh icon-192.png</button>
+    <button id="unduh-512">Unduh icon-512.png</button>
+    <button id="unduh-maskable">Unduh icon-maskable-512.png</button>
+  </div>
+  <script>
+    const kanvas = document.getElementById('kanvas');
+    const ctx = kanvas.getContext('2d');
+
+    // Gambar dompet (konten ikon) dengan skala, di dalam area aman bila maskable.
+    function gambarIkon(ctx, ukuran, maskable) {
+      ctx.clearRect(0, 0, ukuran, ukuran);
+      // Latar
+      ctx.fillStyle = '#0f766e';
+      const radius = maskable ? 0 : ukuran * 0.1875;
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.arcTo(ukuran, 0, ukuran, ukuran, radius);
+      ctx.arcTo(ukuran, ukuran, 0, ukuran, radius);
+      ctx.arcTo(0, ukuran, 0, 0, radius);
+      ctx.arcTo(0, 0, ukuran, 0, radius);
+      ctx.closePath();
+      ctx.fill();
+
+      // Untuk maskable, konten dibatasi 80% tengah.
+      const skala = maskable ? 0.8 : 1;
+      const geser = maskable ? ukuran * 0.1 : 0;
+      ctx.save();
+      ctx.translate(geser, geser);
+      ctx.scale(skala, skala);
+      const u = ukuran / 512;
+      ctx.fillStyle = '#5eead4';
+      bulat(ctx, 116 * u, 140 * u, 232 * u, 52 * u, 20 * u);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      bulat(ctx, 116 * u, 176 * u, 280 * u, 176 * u, 24 * u);
+      ctx.fill();
+      ctx.fillStyle = '#0f766e';
+      bulat(ctx, 292 * u, 232 * u, 88 * u, 64 * u, 16 * u);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(336 * u, 264 * u, 16 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function bulat(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function unduh(ukuran, maskable, nama) {
+      const c = document.createElement('canvas');
+      c.width = ukuran;
+      c.height = ukuran;
+      gambarIkon(c.getContext('2d'), ukuran, maskable);
+      const tautan = document.createElement('a');
+      tautan.download = nama;
+      tautan.href = c.toDataURL('image/png');
+      tautan.click();
+    }
+
+    document.getElementById('unduh-192').addEventListener('click', () => unduh(192, false, 'icon-192.png'));
+    document.getElementById('unduh-512').addEventListener('click', () => unduh(512, false, 'icon-512.png'));
+    document.getElementById('unduh-maskable').addEventListener('click', () => unduh(512, true, 'icon-maskable-512.png'));
+
+    gambarIkon(ctx, 512, false);
+  </script>
+</body>
+</html>
