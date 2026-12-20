@@ -40,12 +40,38 @@
     const kanvas = document.getElementById('kanvas');
     const ctx = kanvas.getContext('2d');
 
-    // Gambar dompet (konten ikon) dengan skala, di dalam area aman bila maskable.
+    // Desain modern: latar gradien teal, kilau lembut, dompet putih,
+    // gesper gradien, kartu menyembul, dan koin amber.
     function gambarIkon(ctx, ukuran, maskable) {
       ctx.clearRect(0, 0, ukuran, ukuran);
-      // Latar
-      ctx.fillStyle = '#0f766e';
-      const radius = maskable ? 0 : ukuran * 0.1875;
+      const u = ukuran / 512;
+      const skala = maskable ? 0.8 : 1;
+      const geser = maskable ? ukuran * 0.1 : 0;
+
+      // Latar: gradien diagonal teal + sudut membulat (penuh bila maskable).
+      const latar = ctx.createLinearGradient(0, 0, ukuran, ukuran);
+      latar.addColorStop(0, '#14b8a6');
+      latar.addColorStop(0.55, '#0f9b8a');
+      latar.addColorStop(1, '#0f766e');
+      ctx.fillStyle = latar;
+      ctx.beginPath();
+      const radius = maskable ? 0 : ukuran * 0.21875;
+      ctx.moveTo(radius, 0);
+      ctx.arcTo(ukuran, 0, ukuran, ukuran, radius);
+      ctx.arcTo(ukuran, ukuran, 0, ukuran, radius);
+      ctx.arcTo(0, ukuran, 0, 0, radius);
+      ctx.arcTo(0, 0, ukuran, 0, radius);
+      ctx.closePath();
+      ctx.fill();
+
+      // Kilau lembut di kiri atas.
+      const kilau = ctx.createRadialGradient(
+        ukuran * 0.24, ukuran * 0.18, 0, ukuran * 0.24, ukuran * 0.18, ukuran * 0.95
+      );
+      kilau.addColorStop(0, 'rgba(255,255,255,0.30)');
+      kilau.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+      kilau.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = kilau;
       ctx.beginPath();
       ctx.moveTo(radius, 0);
       ctx.arcTo(ukuran, 0, ukuran, ukuran, radius);
@@ -55,26 +81,56 @@
       ctx.closePath();
       ctx.fill();
 
-      // Untuk maskable, konten dibatasi 80% tengah.
-      const skala = maskable ? 0.8 : 1;
-      const geser = maskable ? ukuran * 0.1 : 0;
+      // Konten dibatasi 80% tengah untuk maskable.
       ctx.save();
       ctx.translate(geser, geser);
       ctx.scale(skala, skala);
-      const u = ukuran / 512;
-      ctx.fillStyle = '#5eead4';
-      bulat(ctx, 116 * u, 140 * u, 232 * u, 52 * u, 20 * u);
+
+      // Bayangan dompet.
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.beginPath();
+      ctx.ellipse(256 * u, 420 * u, 150 * u, 18 * u, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Koin amber.
+      const koin = ctx.createLinearGradient(0, 78 * u, 0, 174 * u);
+      koin.addColorStop(0, '#fde68a');
+      koin.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = koin;
+      ctx.beginPath();
+      ctx.arc(356 * u, 126 * u, 48 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(180,83,9,0.35)';
+      ctx.lineWidth = 6 * u;
+      ctx.stroke();
+
+      // Tutup dompet.
+      ctx.fillStyle = '#99f6e4';
+      bulat(ctx, 112 * u, 146 * u, 244 * u, 66 * u, 26 * u);
+      ctx.fill();
+
+      // Badan dompet.
       ctx.fillStyle = '#ffffff';
-      bulat(ctx, 116 * u, 176 * u, 280 * u, 176 * u, 24 * u);
+      bulat(ctx, 112 * u, 188 * u, 288 * u, 200 * u, 32 * u);
       ctx.fill();
-      ctx.fillStyle = '#0f766e';
-      bulat(ctx, 292 * u, 232 * u, 88 * u, 64 * u, 16 * u);
+
+      // Kartu menyembul.
+      ctx.fillStyle = '#ccfbf1';
+      bulat(ctx, 136 * u, 212 * u, 184 * u, 30 * u, 13 * u);
+      ctx.fill();
+
+      // Gesper gradien + kancing.
+      const gesper = ctx.createLinearGradient(308 * u, 252 * u, 432 * u, 328 * u);
+      gesper.addColorStop(0, '#2dd4bf');
+      gesper.addColorStop(1, '#0d9488');
+      ctx.fillStyle = gesper;
+      bulat(ctx, 308 * u, 252 * u, 124 * u, 76 * u, 26 * u);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(336 * u, 264 * u, 16 * u, 0, Math.PI * 2);
+      ctx.arc(370 * u, 290 * u, 17 * u, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.restore();
     }
 

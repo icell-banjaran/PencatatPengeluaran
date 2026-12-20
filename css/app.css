@@ -970,3 +970,60 @@ input:focus-visible {
   height: 20px;
   accent-color: var(--warna-utama);
 }
+
+/* ---------- Multi-provider AI (Pengaturan) ---------- */
+.isi-pengaturan select {
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  font-family: inherit;
+  color: var(--warna-teks);
+  background-color: var(--warna-kartu);
+  border: 1px solid var(--warna-garis);
+  border-radius: var(--radius);
+  min-height: 44px;
+}
+
+.isi-pengaturan select:focus-visible {
+  outline: 2px solid var(--warna-utama);
+  outline-offset: 1px;
+}
+
+.deteksi-provider.ok {
+  color: var(--warna-sukses);
+}
+
+.deteksi-provider.salah {
+  color: var(--warna-bahaya);
+}
+
+.hasil-uji.ok {
+  color: var(--warna-sukses);
+}
+
+.hasil-uji.salah {
+  color: var(--warna-bahaya);
+}
+
+#btn-deteksi-model,
+#btn-uji-koneksi {
+  width: 100%;
+  margin-top: 12px;
+}
+
+#btn-deteksi-model:disabled,
+#btn-uji-koneksi:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+#pilih-model {
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #btn-deteksi-model,
+  #btn-uji-koneksi {
+    transition: opacity 0.15s ease;
+  }
+}

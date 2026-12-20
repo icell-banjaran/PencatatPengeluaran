@@ -10,7 +10,8 @@ export const NAMA_MODEL_DEFAULT = 'gemini-2.5-flash';
 const PENGATURAN_DEFAULT = {
   pemasukanBulanan: 0,
   apiKey: '',
-  namaModel: NAMA_MODEL_DEFAULT
+  namaModel: NAMA_MODEL_DEFAULT,
+  provider: 'gemini'
 };
 
 function bacaJSON(kunci, nilaiDefault) {

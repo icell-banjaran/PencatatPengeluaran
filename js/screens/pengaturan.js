@@ -6,6 +6,8 @@ import { getPengaturan, simpanPengaturan, getSemuaData, simpanPemetaan,
          tulisTransaksiPenuh, buatId, NAMA_MODEL_DEFAULT } from '../store.js';
 import { KATEGORI } from '../kategori.js';
 import { buatCSV, namaFileCSV, buatBackup, validasiBackup } from '../csv.js';
+import { deteksiProvider, daftarModel, ujiKoneksi, namaProvider,
+         modelDefaultProvider, idProviderTersedia, pesanError } from '../ai.js';
 
 export function render(wadah) {
   const pengaturan = getPengaturan();
@@ -27,16 +29,31 @@ export function render(wadah) {
 
     <section class="blok">
       <h2>Fitur AI</h2>
-      <label class="label" for="input-api-key">API key Gemini</label>
+      <label class="label" for="input-api-key">API key</label>
       <div class="baris-apikey">
         <input id="input-api-key" type="password" autocomplete="off" placeholder="Tempel API key di sini">
         <button type="button" id="btn-lihat-key" class="tombol-kecil" aria-label="Tampilkan atau sembunyikan API key">👁️</button>
       </div>
-      <button type="button" id="btn-simpan-ai" class="tombol-utama">Simpan AI</button>
+      <p id="deteksi-provider" class="bantuan deteksi-provider">Tempel API key — provider terdeteksi otomatis.</p>
+      <label class="label" for="pilih-provider">Provider AI</label>
+      <select id="pilih-provider" aria-label="Provider AI">
+        <option value="otomatis">Otomatis (deteksi dari API key)</option>
+        ${idProviderTersedia().map((id) =>
+          `<option value="${id}">${namaProvider(id)}</option>`).join('')}
+      </select>
       <label class="label" for="input-model">Nama model</label>
       <input id="input-model" type="text" value="${escapeHTML(pengaturan.namaModel || NAMA_MODEL_DEFAULT)}" autocomplete="off">
-      <p class="bantuan">Cara mendapat API key: buka aistudio.google.com dengan akun Google, pilih
-      "Get API key", buat key baru, lalu tempel di atas. API key tersimpan hanya di perangkat ini.</p>
+      <button type="button" id="btn-deteksi-model" class="tombol-kedua">Deteksi model otomatis</button>
+      <select id="pilih-model" aria-label="Hasil deteksi model" hidden></select>
+      <button type="button" id="btn-uji-koneksi" class="tombol-kedua">Uji koneksi AI</button>
+      <p id="hasil-uji" class="bantuan hasil-uji" hidden></p>
+      <button type="button" id="btn-simpan-ai" class="tombol-utama">Simpan AI</button>
+      <p class="bantuan">Key dikenali otomatis dari bentuknya: AIza... = Google Gemini,
+      sk-or-... = OpenRouter, gsk_... = Groq, sk-ant-... = Claude, sk-... = OpenAI.
+      Bila salah (misal key DeepSeek), pilih provider manual di atas.</p>
+      <p class="bantuan">Cara mendapat API key Gemini: buka aistudio.google.com dengan akun Google,
+      pilih "Get API key", buat key baru, lalu tempel di atas.
+      API key tersimpan hanya di perangkat ini.</p>
     </section>
 
     <section class="blok">
@@ -61,7 +78,8 @@ export function render(wadah) {
     </section>
 
     <p class="info-privasi">
-      Fitur AI mengirim teks/foto ke server Google. Data transaksi tersimpan di perangkat ini.
+      Fitur AI mengirim teks/foto ke server provider yang dipilih (Google, OpenAI,
+      OpenRouter, Groq, DeepSeek, atau Anthropic). Data transaksi tersimpan di perangkat ini.
       API key tersimpan di perangkat ini juga — siapa pun yang memakai browser yang sama bisa melihatnya.
       Lakukan Backup JSON secara berkala karena menghapus data browser akan menghapus transaksi.
     </p>
@@ -86,15 +104,131 @@ export function render(wadah) {
     tampilkanInfo(div, `Pemasukan tersimpan: ${formatRupiah(nilai)}`);
   });
 
-  // ---------- API key: tampilkan/sembunyikan ----------
+  // ---------- API key: tampilkan/sembunyikan + deteksi provider ----------
   const inputKey = div.querySelector('#input-api-key');
   inputKey.value = pengaturan.apiKey || '';
+  const pilihProvider = div.querySelector('#pilih-provider');
+  const deteksiEl = div.querySelector('#deteksi-provider');
+  // Bila provider tersimpan berbeda dari hasil deteksi key (pilihan manual
+  // sebelumnya, misal DeepSeek dengan key sk-), pertahankan pilihan itu.
+  const idDeteksiTersimpan = deteksiProvider(pengaturan.apiKey || '');
+  if (pengaturan.provider && pengaturan.provider !== 'gemini' &&
+      pengaturan.provider !== idDeteksiTersimpan &&
+      idProviderTersedia().includes(pengaturan.provider)) {
+    pilihProvider.value = pengaturan.provider;
+  } else {
+    pilihProvider.value = 'otomatis';
+  }
+
+  // Provider efektif: pilihan manual, atau deteksi dari key bila "otomatis".
+  function providerEfektif() {
+    if (pilihProvider.value !== 'otomatis') return pilihProvider.value;
+    return deteksiProvider(inputKey.value) || 'gemini';
+  }
+
+  function perbaruiDeteksi() {
+    const k = inputKey.value.trim();
+    if (!k) {
+      deteksiEl.textContent = 'Tempel API key — provider terdeteksi otomatis.';
+      deteksiEl.classList.remove('ok', 'salah');
+      return;
+    }
+    const id = deteksiProvider(k);
+    if (id) {
+      deteksiEl.textContent = `Terdeteksi: ${namaProvider(id)}` +
+        (pilihProvider.value !== 'otomatis' && pilihProvider.value !== id
+          ? ' (pilihan manual Anda berbeda — manual yang dipakai)'
+          : '');
+      deteksiEl.classList.add('ok');
+      deteksiEl.classList.remove('salah');
+    } else {
+      deteksiEl.textContent = 'Bentuk key tidak dikenali. Pilih provider manual di bawah.';
+      deteksiEl.classList.add('salah');
+      deteksiEl.classList.remove('ok');
+    }
+  }
+
+  inputKey.addEventListener('input', perbaruiDeteksi);
+  pilihProvider.addEventListener('change', perbaruiDeteksi);
+  perbaruiDeteksi();
+
   div.querySelector('#btn-lihat-key').addEventListener('click', () => {
     inputKey.type = inputKey.type === 'password' ? 'text' : 'password';
   });
+
+  // ---------- Deteksi model otomatis ----------
+  const pilihModel = div.querySelector('#pilih-model');
+  const hasilUji = div.querySelector('#hasil-uji');
+  div.querySelector('#btn-deteksi-model').addEventListener('click', async () => {
+    const btn = div.querySelector('#btn-deteksi-model');
+    const id = providerEfektif();
+    btn.disabled = true;
+    btn.textContent = 'Mendeteksi...';
+    hasilUji.hidden = true;
+    try {
+      const daftar = await daftarModel(id, inputKey.value.trim());
+      if (daftar.length === 0) {
+        tampilkanHasilUji(false, 'Tidak ada model yang bisa dipakai dari key ini. Cek key atau provider.');
+        return;
+      }
+      const sekarang = div.querySelector('#input-model').value.trim();
+      pilihModel.innerHTML = daftar.map((m) =>
+        `<option value="${escapeHTML(m)}" ${m === sekarang ? 'selected' : ''}>${escapeHTML(m)}</option>`).join('');
+      pilihModel.hidden = false;
+      if (!daftar.includes(sekarang)) {
+        const pilihan = daftar.find((m) => m.includes(modelDefaultProvider(id))) || daftar[0];
+        div.querySelector('#input-model').value = pilihan;
+        pilihModel.value = pilihan;
+      }
+      tampilkanHasilUji(true, `Ditemukan ${daftar.length} model di ${namaProvider(id)}. Pilih di daftar bila perlu, lalu Simpan AI.`);
+    } catch (e) {
+      pilihModel.hidden = true;
+      tampilkanHasilUji(false, pesanErrorAI(e.message));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Deteksi model otomatis';
+    }
+  });
+  pilihModel.addEventListener('change', () => {
+    div.querySelector('#input-model').value = pilihModel.value;
+  });
+
+  // ---------- Uji koneksi AI ----------
+  div.querySelector('#btn-uji-koneksi').addEventListener('click', async () => {
+    const btn = div.querySelector('#btn-uji-koneksi');
+    btn.disabled = true;
+    btn.textContent = 'Menguji...';
+    hasilUji.hidden = false;
+    hasilUji.classList.remove('ok', 'salah');
+    hasilUji.textContent = 'Menguji koneksi...';
+    const hasil = await ujiKoneksi(providerEfektif(), inputKey.value.trim(),
+      div.querySelector('#input-model').value.trim());
+    tampilkanHasilUji(hasil.ok, hasil.pesan);
+    btn.disabled = false;
+    btn.textContent = 'Uji koneksi AI';
+  });
+
+  function tampilkanHasilUji(ok, teks) {
+    hasilUji.hidden = false;
+    hasilUji.textContent = teks;
+    hasilUji.classList.toggle('ok', ok);
+    hasilUji.classList.toggle('salah', !ok);
+  }
+
+  function pesanErrorAI(kode) {
+    if (kode === 'PROVIDER_TIDAK_KENAL') {
+      return 'Provider tidak dikenal. Pilih provider manual di atas.';
+    }
+    return pesanError(kode);
+  }
+
   div.querySelector('#btn-simpan-ai').addEventListener('click', () => {
     const model = div.querySelector('#input-model').value.trim() || NAMA_MODEL_DEFAULT;
-    simpanPengaturan({ apiKey: inputKey.value.trim(), namaModel: model });
+    simpanPengaturan({
+      apiKey: inputKey.value.trim(),
+      namaModel: model,
+      provider: providerEfektif()
+    });
     tampilkanInfo(div, 'Pengaturan AI tersimpan.');
   });
 

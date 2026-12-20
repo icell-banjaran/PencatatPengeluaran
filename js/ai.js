@@ -1,10 +1,141 @@
-/* ai.js - Panggilan Gemini REST, parsing JSON aman, layar konfirmasi */
+/* ai.js - Panggilan AI multi-provider REST, parsing JSON aman, layar konfirmasi */
 
 import { KATEGORI, kodeKategoriValid } from './kategori.js';
 import { formatRupiah } from './format.js';
 import { getPengaturan, tambahTransaksi, buatId, catatPemetaan, ekstrakKataKunci } from './store.js';
 
 const URL_API = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+// ---------- Konfigurasi multi-provider ----------
+// Semua pemanggilan AI keluar ke domain provider di bawah ini saja.
+const PROVIDER = {
+  gemini: {
+    nama: 'Google Gemini',
+    tipe: 'gemini',
+    modelDefault: 'gemini-2.5-flash'
+  },
+  openai: {
+    nama: 'OpenAI',
+    tipe: 'openai',
+    dasar: 'https://api.openai.com/v1',
+    modelDefault: 'gpt-4o-mini'
+  },
+  openrouter: {
+    nama: 'OpenRouter',
+    tipe: 'openai',
+    dasar: 'https://openrouter.ai/api/v1',
+    modelDefault: 'openai/gpt-4o-mini'
+  },
+  groq: {
+    nama: 'Groq',
+    tipe: 'openai',
+    dasar: 'https://api.groq.com/openai/v1',
+    modelDefault: 'llama-3.3-70b-versatile'
+  },
+  deepseek: {
+    nama: 'DeepSeek',
+    tipe: 'openai',
+    dasar: 'https://api.deepseek.com/v1',
+    modelDefault: 'deepseek-chat'
+  },
+  anthropic: {
+    nama: 'Anthropic Claude',
+    tipe: 'anthropic',
+    dasar: 'https://api.anthropic.com/v1',
+    modelDefault: 'claude-3-5-haiku-latest'
+  }
+};
+
+// Deteksi provider dari bentuk API key (prefix). Kembalikan id provider
+// atau null bila tidak dikenali (pengguna memilih manual).
+export function deteksiProvider(apiKey) {
+  const k = String(apiKey || '').trim();
+  if (!k) return null;
+  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('sk-or-')) return 'openrouter';
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('sk-ant-')) return 'anthropic';
+  if (k.startsWith('sk-')) return 'openai'; // bisa juga DeepSeek; pilih manual bila salah
+  return null;
+}
+
+export function idProviderTersedia() {
+  return Object.keys(PROVIDER);
+}
+
+export function namaProvider(id) {
+  return PROVIDER[id] ? PROVIDER[id].nama : id;
+}
+
+export function modelDefaultProvider(id) {
+  return PROVIDER[id] ? PROVIDER[id].modelDefault : '';
+}
+
+// Ambil daftar model dari provider. Kembalikan array string id model.
+export async function daftarModel(idProvider, apiKey) {
+  const prov = PROVIDER[idProvider];
+  if (!prov) throw new Error('PROVIDER_TIDAK_KENAL');
+  if (!apiKey) throw new Error('API_KEY_KOSONG');
+
+  let respons;
+  try {
+    if (prov.tipe === 'gemini') {
+      respons = await fetch(`${URL_API}?key=${encodeURIComponent(apiKey)}`);
+    } else if (prov.tipe === 'anthropic') {
+      respons = await fetch(`${prov.dasar}/models`, {
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        }
+      });
+    } else {
+      respons = await fetch(`${prov.dasar}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` }
+      });
+    }
+  } catch (e) {
+    throw new Error('TANPA_INTERNET');
+  }
+
+  if (!respons.ok) {
+    if (respons.status === 401 || respons.status === 403) throw new Error('API_KEY_SALAH');
+    if (respons.status === 429) throw new Error('KUOTA_HABIS');
+    throw new Error('HTTP_' + respons.status);
+  }
+
+  const data = await respons.json();
+  let daftar = [];
+  if (prov.tipe === 'gemini') {
+    daftar = (Array.isArray(data?.models) ? data.models : [])
+      .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+  } else {
+    daftar = (Array.isArray(data?.data) ? data.data : [])
+      .map((m) => String(m?.id || ''))
+      .filter(Boolean)
+      .sort();
+  }
+  return daftar;
+}
+
+// Uji koneksi: kirim prompt kecil, lihat provider merespons atau tidak.
+export async function ujiKoneksi(idProvider, apiKey, namaModel) {
+  const prov = PROVIDER[idProvider];
+  if (!prov) return { ok: false, pesan: 'Provider tidak dikenal. Pilih provider terlebih dulu.' };
+  if (!apiKey) return { ok: false, pesan: pesanError('API_KEY_KOSONG') };
+  if (!namaModel) {
+    return { ok: false, pesan: 'Nama model masih kosong. Gunakan "Deteksi model" atau isi manual dulu.' };
+  }
+  try {
+    await panggilKeProvider(prov, apiKey, namaModel,
+      'Balas HANYA satu kata: OK', 'Uji koneksi. Balas singkat.', null);
+    return { ok: true, pesan: `Koneksi berhasil — ${prov.nama} merespons lewat model ${namaModel}.` };
+  } catch (e) {
+    return { ok: false, pesan: pesanError(e.message) };
+  }
+}
 
 // ---------- Instruksi sistem (wajib sesuai bagian 6) ----------
 function instruksiSistem() {
@@ -22,36 +153,95 @@ function instruksiSistem() {
   ].join('\n');
 }
 
-// ---------- Panggilan API ----------
-async function panggilGemini(parts, pemetaanTeks) {
+// ---------- Panggilan API (routing multi-provider) ----------
+// promptSistem: instruksi lengkap (termasuk pemetaan bila ada).
+// teksPengguna: input teks pengguna. gambarBase64: base64 JPEG tanpa awalan data URL.
+async function panggilAI(promptSistem, teksPengguna, gambarBase64) {
   const pengaturan = getPengaturan();
   if (!pengaturan.apiKey) {
     throw new Error('API_KEY_KOSONG');
   }
+  const id = (pengaturan.provider && PROVIDER[pengaturan.provider]) ? pengaturan.provider : 'gemini';
+  const prov = PROVIDER[id];
+  return panggilKeProvider(prov, pengaturan.apiKey, pengaturan.namaModel,
+    promptSistem, teksPengguna, gambarBase64);
+}
 
-  let prompt = instruksiSistem();
-  if (pemetaanTeks) {
-    prompt += '\n\nPemetaan dari pengguna (prioritaskan ini bila cocok):\n' + pemetaanTeks;
-  }
-
-  const url = `${URL_API}/${encodeURIComponent(pengaturan.namaModel)}:generateContent?key=${encodeURIComponent(pengaturan.apiKey)}`;
-
+// Fungsi inti: satu request ke provider tertentu (dipakai analisa & uji koneksi).
+async function panggilKeProvider(prov, apiKey, namaModel, promptSistem, teksPengguna, gambarBase64) {
   let respons;
   try {
-    respons = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: prompt }] },
-        contents: [{ role: 'user', parts }]
-      })
-    });
+    if (prov.tipe === 'gemini') {
+      const parts = [{ text: promptSistem + '\n\n' + teksPengguna }];
+      if (gambarBase64) {
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: gambarBase64 } });
+      }
+      respons = await fetch(
+        `${URL_API}/${encodeURIComponent(namaModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: promptSistem }] },
+            contents: [{ role: 'user', parts }]
+          })
+        }
+      );
+    } else if (prov.tipe === 'openai') {
+      const konten = gambarBase64
+        ? [
+            { type: 'text', text: teksPengguna },
+            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${gambarBase64}` } }
+          ]
+        : teksPengguna;
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      };
+      if (prov === PROVIDER.openrouter) {
+        headers['X-Title'] = 'Catat Keluarga';
+      }
+      respons = await fetch(`${prov.dasar}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: namaModel,
+          messages: [
+            { role: 'system', content: promptSistem },
+            { role: 'user', content: konten }
+          ]
+        })
+      });
+    } else {
+      // anthropic
+      const konten = gambarBase64
+        ? [
+            { type: 'text', text: teksPengguna },
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: gambarBase64 } }
+          ]
+        : teksPengguna;
+      respons = await fetch(`${prov.dasar}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: namaModel,
+          max_tokens: 2048,
+          system: promptSistem,
+          messages: [{ role: 'user', content: konten }]
+        })
+      });
+    }
   } catch (e) {
     throw new Error('TANPA_INTERNET');
   }
 
   if (!respons.ok) {
-    if (respons.status === 400 || respons.status === 403) {
+    if (respons.status === 400 || respons.status === 401 || respons.status === 403) {
       throw new Error('API_KEY_SALAH');
     }
     if (respons.status === 429) {
@@ -61,8 +251,18 @@ async function panggilGemini(parts, pemetaanTeks) {
   }
 
   const data = await respons.json();
-  const teks = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof teks !== 'string') {
+  let teks = null;
+  if (prov.tipe === 'gemini') {
+    teks = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  } else if (prov.tipe === 'openai') {
+    const c = data?.choices?.[0]?.message?.content;
+    teks = typeof c === 'string' ? c : (Array.isArray(c)
+      ? c.map((b) => (typeof b?.text === 'string' ? b.text : '')).join('') : null);
+  } else {
+    const blok = Array.isArray(data?.content) ? data.content.find((b) => b?.type === 'text') : null;
+    teks = blok?.text ?? null;
+  }
+  if (typeof teks !== 'string' || !teks.trim()) {
     throw new Error('JSON_TIDAK_VALID');
   }
   return teks;
@@ -70,7 +270,11 @@ async function panggilGemini(parts, pemetaanTeks) {
 
 // ---------- Analisis teks ----------
 export async function analisaTeks(teks, pemetaanTeks) {
-  const balasan = await panggilGemini([{ text: teks }], pemetaanTeks);
+  let prompt = instruksiSistem();
+  if (pemetaanTeks) {
+    prompt += '\n\nPemetaan dari pengguna (prioritaskan ini bila cocok):\n' + pemetaanTeks;
+  }
+  const balasan = await panggilAI(prompt, teks, null);
   return parseResponAI(balasan);
 }
 
@@ -79,15 +283,17 @@ export async function analisaStruk(base64TanpaAwalan, pecahPerItem, pemetaanTeks
   const instruksiTambahan = pecahPerItem
     ? 'Pecah struk menjadi satu transaksi per item barang.'
     : 'Ambil TOTAL BAYAR (bukan subtotal) sebagai satu transaksi. Jangan pecah per item.';
-  const promptStruk =
+  let promptStruk =
     instruksiSistem() +
     '\n\nGambar ini adalah foto struk belanja. ' + instruksiTambahan +
     '\nAmbil tanggal struk (yyyy-MM-dd) untuk field tanggal; bila tanggal tidak terbaca, isi null.' +
     '\nGunakan nama toko sebagai catatan.';
-  const balasan = await panggilGemini([
-    { text: promptStruk },
-    { inline_data: { mime_type: 'image/jpeg', data: base64TanpaAwalan } }
-  ], pemetaanTeks);
+  if (pemetaanTeks) {
+    promptStruk += '\n\nPemetaan dari pengguna (prioritaskan ini bila cocok):\n' + pemetaanTeks;
+  }
+  const balasan = await panggilAI(promptStruk,
+    'Baca foto struk ini dan ekstrak transaksinya sesuai instruksi.',
+    base64TanpaAwalan);
   return parseResponAI(balasan);
 }
 
@@ -178,9 +384,9 @@ export function parseResponAI(teks) {
 export function pesanError(kode) {
   switch (kode) {
     case 'API_KEY_KOSONG':
-      return 'API key belum diisi. Buka tab Pengaturan, tempel API key Gemini Anda, lalu coba lagi. Input manual di atas tetap bisa dipakai.';
+      return 'API key belum diisi. Buka tab Pengaturan, tempel API key Anda, lalu coba lagi. Input manual di atas tetap bisa dipakai.';
     case 'API_KEY_SALAH':
-      return 'API key salah atau tidak berlaku (HTTP 400/403). Periksa kembali API key di Pengaturan. Input manual tetap bisa dipakai.';
+      return 'API key salah atau tidak berlaku (HTTP 400/401/403). Periksa kembali API key dan provider di Pengaturan. Input manual tetap bisa dipakai.';
     case 'KUOTA_HABIS':
       return 'Kuota API habis (HTTP 429). Coba lagi nanti atau periksa kuota di Google AI Studio. Input manual tetap bisa dipakai.';
     case 'TANPA_INTERNET':

@@ -1,9 +1,10 @@
 # Catat Keluarga — Aplikasi Web / PWA
 
 Aplikasi pencatat pengeluaran keluarga: offline-first, tanpa login, tanpa framework,
-bisa diinstall seperti aplikasi (PWA), dengan fitur AI Gemini (teks & foto struk).
+bisa diinstall seperti aplikasi (PWA), dengan fitur AI multi-provider
+(Google Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Anthropic Claude) untuk teks & foto struk.
 
-**Versi cache terakhir: `ck-v10` (sw.js)**
+**Versi cache terakhir: `ck-v12` (sw.js)**
 
 ## Status tahap (semua LOLOS)
 
@@ -19,6 +20,9 @@ bisa diinstall seperti aplikasi (PWA), dengan fitur AI Gemini (teks & foto struk
 | 7 | AI foto struk (kompres, pratinjau) | 25 lulus, 0 gagal |
 | 8 | AI belajar dari koreksi (pemetaan) | 32 lulus, 0 gagal |
 | 9 | Poles dan tes akhir | 20 lulus, 0 gagal |
+| + | Fitur baru: ikon modern, deteksi provider & model otomatis, tombol uji koneksi | 45 lulus, 0 gagal |
+
+Total 333 pengujian otomatis, semuanya lulus.
 
 Semua uji dijalankan dengan Playwright (Chromium 360x640, server lokal) melalui
 skrip `scripts/uji_tahap0.py` sampai `scripts/uji_tahap9.py`. Console bersih di
@@ -36,7 +40,8 @@ js/main.js            navigasi, registrasi SW, banner versi baru, tombol install
 js/store.js           localStorage (ck_transaksi, ck_pengaturan, ck_pemetaan)
 js/kategori.js        6 kategori tetap
 js/format.js          Rupiah & tanggal Indonesia
-js/ai.js              panggil Gemini REST, parsing JSON aman, layar konfirmasi
+js/ai.js              multi-provider (6 provider), deteksi key, daftar model,
+                      uji koneksi, panggil Gemini/OpenAI/Claude, parsing JSON aman
 js/csv.js             ekspor CSV, backup JSON, validasi pulihkan
 js/screens/           catat.js, ringkasan.js, riwayat.js, pengaturan.js
 icons/                icon.svg, icon-192.png, icon-512.png, icon-maskable-512.png
@@ -55,6 +60,19 @@ buat-ikon.html        halaman penghasil ikon PNG (canvas + unduh)
    aktifkan Settings > Pages > Deploy from branch. URL HTTPS otomatis tersedia.
 4. **Cek Installable**: Chrome DevTools > tab Lighthouse > centang
    "Progressive Web App" > Analyze page load > harapkan "Installable" hijau.
+
+## Fitur AI multi-provider
+
+- Tempel API key apa pun di Pengaturan; provider dikenali otomatis dari bentuk key:
+  `AIza...` = Gemini, `sk-or-...` = OpenRouter, `gsk_...` = Groq,
+  `sk-ant-...` = Claude, `sk-...` = OpenAI (key DeepSeek pilih manual karena
+  bentuknya sama dengan OpenAI).
+- Tombol **Deteksi model otomatis** mengambil daftar model langsung dari provider;
+  pilih dari dropdown lalu Simpan AI.
+- Tombol **Uji koneksi AI** mengirim prompt kecil untuk memastikan key + model berfungsi
+  sebelum dipakai.
+- CORS sudah didukung semua provider di daftar untuk pemanggilan dari browser.
+  Anthropic memakai header `anthropic-dangerous-direct-browser-access: true`.
 
 ## Isi data uji 500+ transaksi (script untuk Console DevTools)
 
@@ -104,6 +122,9 @@ hapus + undo lancar, catat manual tetap cepat.
 ## Keamanan dan privasi
 
 - API key hanya di localStorage perangkat ini; tidak masuk kode maupun backup.
-- Foto struk & teks dikirim ke server Google (generativelanguage.googleapis.com);
+- Foto struk & teks dikirim ke server provider AI yang dipilih
+  (generativelanguage.googleapis.com, api.openai.com, openrouter.ai,
+  api.groq.com, api.deepseek.com, atau api.anthropic.com);
   info ini tampil di Pengaturan.
+- Service worker tidak pernah meng-cache request lintas domain.
 - Foto tidak disimpan di perangkat. Tidak ada akun, tidak ada cloud sync.

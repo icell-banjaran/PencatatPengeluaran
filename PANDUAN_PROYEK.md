@@ -311,9 +311,14 @@ Lanjutkan dari file terakhir yang terpotong. Jangan ulangi file yang sudah ditul
 | 2026-12-20 | Koreksi kategori dicatat saat "Simpan semua" (bukan saat dropdown diubah) | Koreksi hanya sah bila pengguna benar-benar menyimpan |
 | 2026-12-20 | SW baru mengirim pesan VERSI_BARU_SIAP saat activate hanya bila ada cache lama | Menghindari banner "versi baru" pada instal pertama |
 | 2026-12-20 | controllerchange tidak memuat ulang halaman saat kontrol pertama | Sebelumnya halaman reload tak perlu pada kunjungan pertama |
+| 2026-12-20 | Multi-provider AI: Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Anthropic (permintaan pengguna) | Provider dikenali dari prefix key; AIza=gemini, sk-or=openrouter, gsk_=groq, sk-ant=claude, sk-=openai (DeepSeek pilih manual, bentuk key sama) |
+| 2026-12-20 | Deteksi model otomatis via endpoint /models provider + tombol Uji koneksi (prompt kecil) | Pengguna tidak perlu hafal nama model dan bisa memastikan key berfungsi sebelum dipakai |
+| 2026-12-20 | Service worker tidak lagi memproses request lintas domain apa pun (sebelumnya hanya bypass generativelanguage) | Semua API AI provider tidak boleh masuk cache; cache-first hanya untuk file aplikasi |
+| 2026-12-20 | Ikon diperbarui ke desain modern (gradien teal, kilau, koin amber) di icon.svg, buat-ikon.html, dan 3 PNG | Permintaan pengguna; PNG diekspor langsung dari canvas buat-ikon.html agar desain identik |
 
 **Log bug:**
 | Tanggal | Tahap | Gejala | Penyebab | Solusi |
 |---|---|---|---|---|
 | 2026-12-20 | 9 | Halaman reload sendiri saat pertama dibuka (SW claim) | controllerchange terpicu juga untuk kontrol pertama, bukan hanya pergantian versi | Flag `pernahKontrol` di main.js: reload hanya bila sebelumnya sudah ada controller |
 | 2026-12-20 | 9 | Uji Tahap 0/1 gagal setelah tahap lanjut | Uji masih mengharapkan placeholder "Segera hadir" yang memang sudah digantikan layar sungguhan | Uji diperbarui mengikuti kontrak tahap terbaru (perubahan uji, bukan aplikasi) |
+| 2026-12-20 | Fitur baru | Upload struk kedua gagal dengan error generik ("Terjadi masalah...") | `promptStruk` dideklarasikan `const` lalu di-`+=` saat ada pemetaan -> TypeError "Assignment to constant variable" | Deklarasi diubah ke `let` di ai.js; terdeteksi karena uji regresi Tahap 8 |

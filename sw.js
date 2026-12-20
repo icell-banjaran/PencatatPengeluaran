@@ -1,6 +1,6 @@
 /* Service Worker - Catat Keluarga */
 /* Naikkan CACHE_VERSION setiap kali ada file aplikasi yang berubah. */
-const CACHE_VERSION = 'ck-v10';
+const CACHE_VERSION = 'ck-v12';
 
 const DAFTAR_CACHE = [
   './',
@@ -55,8 +55,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Permintaan ke API AI tidak boleh di-cache.
-  if (url.hostname === 'generativelanguage.googleapis.com') {
+  // Semua request lintas domain (termasuk API AI provider mana pun)
+  // tidak pernah melewati cache.
+  if (url.origin !== self.location.origin) {
     return;
   }
   if (event.request.method !== 'GET') {
